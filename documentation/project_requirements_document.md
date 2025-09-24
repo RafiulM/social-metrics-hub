@@ -1,117 +1,70 @@
-# Project Requirements Document: codeguide-starter
-
----
+# Project Requirements Document (PRD) for Social Metrics Hub
 
 ## 1. Project Overview
+Social Metrics Hub is a web-based dashboard that allows users to sign up, sign in, and view aggregated social media metrics in one place. The core problem it solves is scattered analytics: instead of logging into multiple social media platforms to check engagement, reach, or follower counts, users can see all key numbers in a single, customizable interface. Initially, the app will use mock data for demonstration, with a clear path to replace it with live data from external social media APIs and a real database.
 
-The **codeguide-starter** project is a boilerplate web application that provides a ready-made foundation for any web project requiring secure user authentication and a post-login dashboard. It sets up the common building blocks—sign-up and sign-in pages, API routes to handle registration and login, and a simple dashboard interface driven by static data. By delivering this skeleton, it accelerates development time and ensures best practices are in place from day one.
-
-This starter kit is being built to solve the friction developers face when setting up repeated common tasks: credential handling, session management, page routing, and theming. Key objectives include: 1) delivering a fully working authentication flow (registration & login), 2) providing a gated dashboard area upon successful login, 3) establishing a clear, maintainable project structure using Next.js and TypeScript, and 4) demonstrating a clean theming approach with global and section-specific CSS. Success is measured by having an end-to-end login journey in under 200 lines of code and zero runtime type errors.
-
----
+We’re building this dashboard to streamline how individuals and small businesses monitor their online presence. Success means users can securely create accounts, log in without friction, and immediately see accurate metric summaries presented as charts, tables, and cards. Key objectives include a smooth authentication flow, fast page loads, clear data visualizations, and a modular codebase that makes future feature additions—like new social platforms or real-time updates—straightforward.
 
 ## 2. In-Scope vs. Out-of-Scope
 
-### In-Scope (Version 1)
-- User registration (sign-up) form with validation
-- User login (sign-in) form with validation
-- Next.js API routes under `/api/auth/route.ts` handling:
-  - Credential validation
-  - Password hashing (e.g., bcrypt)
-  - Session creation or JWT issuance
-- Protected dashboard pages under `/dashboard`:
-  - `layout.tsx` wrapping dashboard content
-  - `page.tsx` rendering static data from `data.json`
-- Global application layout in `/app/layout.tsx`
-- Basic styling via `globals.css` and `dashboard/theme.css`
-- TypeScript strict mode enabled
+**In-Scope (Version 1.0)**
+- User authentication: sign-up and sign-in pages with form validation and error messages.
+- Dashboard page displaying social metric widgets using static `data.json`.
+- Next.js App Router for page routing and API routes for auth logic.
+- Global and theme CSS for basic styling and responsive layout.
+- Modular folder structure: `dashboard`, `sign-in`, `sign-up`, `api/auth`, `layout.tsx`.
+- Local JSON file serving as mock data source.
 
-### Out-of-Scope (Later Phases)
-- Integration with a real database (PostgreSQL, MongoDB, etc.)
-- Advanced authentication flows (password reset, email verification, MFA)
-- Role-based access control (RBAC)
-- Multi-tenant or white-label theming
-- Unit, integration, or end-to-end testing suites
-- CI/CD pipeline and production deployment scripts
-
----
+**Out-of-Scope (Later Phases)**
+- Integration with external social media APIs (e.g., Twitter, Facebook, Instagram) for live data.
+- Production database setup and data persistence (e.g., PostgreSQL, MongoDB).
+- Payment or subscription features.
+- Real-time updates via WebSockets or server-sent events.
+- Third-party OAuth providers or multi-factor authentication.
+- Advanced analytics like sentiment analysis or AI-driven insights.
 
 ## 3. User Flow
+A new visitor lands on the homepage and is prompted to either sign up or sign in. When they click “Sign Up,” they’re taken to `/app/sign-up`, where they fill out a basic registration form (email, password). Client-side validation checks for valid email format and password strength. On submission, the form sends a POST request to the Next.js API route at `/app/api/auth/signup`. If successful, the user is redirected to the dashboard; if there are errors (e.g., email already in use), a descriptive message appears.
 
-A new visitor lands on the root URL and sees a welcome page with options to **Sign Up** or **Sign In**. If they choose Sign Up, they fill in their email, password, and hit “Create Account.” The form submits to `/api/auth/route.ts`, which hashes the password, creates a new user session or token, and redirects them to the dashboard. If any input is invalid, an inline error message explains the issue (e.g., “Password too short”).
-
-Once authenticated, the user is taken to the `/dashboard` route. Here they see a sidebar or header defined by `dashboard/layout.tsx`, and the main panel pulls in static data from `data.json`. They can log out (if that control is present), but otherwise their entire session is managed by server-side cookies or tokens. Returning users go directly to Sign In, submit credentials, and upon success they land back on `/dashboard`. Any unauthorized access to `/dashboard` redirects back to Sign In.
-
----
+Returning users click “Sign In” and go to `/app/sign-in`. They enter credentials, and the form POSTS to `/app/api/auth/signin`. Upon successful authentication, the system sets a session cookie or token and redirects them to `/app/dashboard`. The dashboard page fetches mock metric data from `data.json` via an API route or client-side fetch. The user sees a layout with a sidebar (for navigation) and a main area showing metric widgets—charts, tables, summary cards. Users can view all metrics at a glance and log out from a header action.
 
 ## 4. Core Features
-
-- **Sign-Up Page (`/app/sign-up/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Sign-In Page (`/app/sign-in/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Authentication API (`/app/api/auth/route.ts`)**: Handles both registration and login based on HTTP method, integrates password hashing (bcrypt) and session or JWT logic.
-- **Global Layout (`/app/layout.tsx` + `globals.css`)**: Shared header, footer, and CSS resets across all pages.
-- **Dashboard Layout (`/app/dashboard/layout.tsx` + `dashboard/theme.css`)**: Sidebar or top nav for authenticated flows, section-specific styling.
-- **Dashboard Page (`/app/dashboard/page.tsx`)**: Reads `data.json`, renders it as cards or tables.
-- **Static Data Source (`/app/dashboard/data.json`)**: Example dataset to demo dynamic rendering.
-- **TypeScript Configuration**: `tsconfig.json` with strict mode and path aliases (if any).
-
----
+- **Authentication Module**: Sign-up and sign-in forms; client-side validation; server-side session/token management.
+- **Dashboard Page**: Renders multiple metric widgets (charts, tables, cards) based on JSON data.
+- **API Routes**: Next.js serverless functions under `/app/api/auth` to handle registration and login requests.
+- **Mock Data Layer**: `data.json` file serving development data; easy to swap for real APIs later.
+- **Layout Component**: Centralized header, footer, and sidebar navigation shared across pages.
+- **Responsive Styling**: Global CSS and theme files ensuring mobile to desktop compatibility.
 
 ## 5. Tech Stack & Tools
-
-- **Framework**: Next.js (App Router) for file-based routing, SSR/SSG, and API routes.
-- **Language**: TypeScript for type safety.
-- **UI Library**: React 18 for component-based UI.
-- **Styling**: Plain CSS via `globals.css` (global reset) and `theme.css` (sectional styling). Can easily migrate to CSS Modules or Tailwind in the future.
-- **Backend**: Node.js runtime provided by Next.js API routes.
-- **Password Hashing**: bcrypt (npm package).
-- **Session/JWT**: NextAuth.js or custom JWT logic (to be decided in implementation).
-- **IDE & Dev Tools**: VS Code with ESLint, Prettier extensions. Optionally, Cursor.ai for AI-assisted coding.
-
----
+- **Frontend Framework**: Next.js (App Router) using React for UI components.
+- **Styling**: Plain CSS (`globals.css`, `theme.css`), extendable to a CSS framework (e.g., Tailwind).
+- **Backend**: Next.js API Routes (Node.js) for authentication and data-fetch endpoints.
+- **Data Store (Mock)**: Local `data.json`; future scope for databases like PostgreSQL or MongoDB.
+- **Deployment**: Vercel or similar serverless platform supporting Next.js.
+- **IDE & Plugins**: VS Code with TypeScript extensions and linting tools (ESLint, Prettier).
 
 ## 6. Non-Functional Requirements
-
-- **Performance**: Initial page load under 200 ms on a standard broadband connection. API responses under 300 ms.
-- **Security**:
-  - HTTPS only in production.
-  - Proper CORS, CSRF protection for API routes.
-  - Secure password storage (bcrypt with salt).
-  - No credentials or secrets checked into version control.
-- **Scalability**: Structure must support adding database integration, caching layers, and advanced auth flows without rewiring core app.
-- **Usability**: Forms should give real-time feedback on invalid input. Layout must be responsive (mobile > 320 px).
-- **Maintainability**: Code must adhere to TypeScript strict mode. Linting & formatting enforced by ESLint/Prettier.
-
----
+- **Performance**: Initial page load under 2 seconds on broadband; dashboard interactions under 200ms.
+- **Security**: Passwords hashed (bcrypt recommended); HTTPS for all requests; CSRF protection on forms.
+- **Usability**: WCAG AA accessibility standards; semantic HTML and keyboard navigation support.
+- **Responsiveness**: Fully functional on mobile (320px width) up to large screens (1920px).
+- **Maintainability**: Clear folder structure; reusable React components; documented API contracts.
 
 ## 7. Constraints & Assumptions
-
-- **No Database**: Dashboard uses only `data.json`; real database integration is deferred.
-- **Node Version**: Requires Node.js >= 14.
-- **Next.js Version**: Built on Next.js 13+ App Router.
-- **Authentication**: Assumes availability of bcrypt or NextAuth.js at implementation time.
-- **Hosting**: Targets serverless or Node.js-capable hosting (e.g., Vercel, Netlify).
-- **Browser Support**: Modern evergreen browsers; no IE11 support required.
-
----
+- **Next.js Version**: Assumes App Router available (Next.js 13+).
+- **No Real Database**: Version 1 relies solely on `data.json`; database integration deferred.
+- **Authentication State**: Session or token stored in HTTP-only cookie; no SSR token refresh needed initially.
+- **External API Availability**: Live social media API integration is not yet required.
+- **Deployment Environment**: Serverless platform that supports Node.js API routes and static asset hosting.
 
 ## 8. Known Issues & Potential Pitfalls
-
-- **Static Data Limitation**: `data.json` is only for demo. A real API or database will be needed to avoid stale data.
-  *Mitigation*: Define a clear interface for data fetching so swapping to a live endpoint is trivial.
-
-- **Global CSS Conflicts**: Using global styles can lead to unintended overrides.
-  *Mitigation*: Plan to migrate to CSS Modules or utility-first CSS in Phase 2.
-
-- **API Route Ambiguity**: Single `/api/auth/route.ts` handling both sign-up and sign-in could get complex.
-  *Mitigation*: Clearly branch on HTTP method (`POST /register` vs. `POST /login`) or split into separate files.
-
-- **Lack of Testing**: No test suite means regressions can slip in.
-  *Mitigation*: Build a minimal Jest + React Testing Library setup in an early iteration.
-
-- **Error Handling Gaps**: Client and server must handle edge cases (network failures, malformed input).
-  *Mitigation*: Define a standard error response schema and show user-friendly messages.
+- **Mock Data Limitations**: Relying on `data.json` won’t reveal live API latency or rate-limit issues. Mitigation: build a mock API server with latency simulation.
+- **API Rate Limits (Future)**: When external APIs are added, request quotas may be hit. Mitigation: implement caching (e.g., Redis) and backoff strategies.
+- **Authentication Edge Cases**: Without proper CSRF protection, forms could be vulnerable. Mitigation: use built-in Next.js middleware or libraries like `csrf`.
+- **Routing Conflicts**: Next.js file-based routing may clash if duplicate folder names occur. Mitigation: maintain strict naming conventions.
+- **CSS Scalability**: Global CSS can become unwieldy. Mitigation: consider CSS modules or utility-first frameworks for future.
 
 ---
 
-This PRD should serve as the single source of truth for the AI model or any developer generating the next set of technical documents: Tech Stack Doc, Frontend Guidelines, Backend Structure, App Flow, File Structure, and IDE Rules. It contains all functional and non-functional requirements with no ambiguity, enabling seamless downstream development.
+This document serves as the single source of truth for the AI to generate subsequent technical specs: Tech Stack Document, Frontend Guidelines, Backend Structure, App Flow, and more. Every detail is spelled out to avoid ambiguity and ensure smooth development.

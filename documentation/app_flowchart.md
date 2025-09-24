@@ -1,14 +1,15 @@
 flowchart TD
-  Start[Landing Page]
-  SignUpPage[Sign Up Page]
-  SignInPage[Sign In Page]
-  AuthAPI[Authentication API Endpoint]
-  DashboardPage[Dashboard Page]
-  Start -->|Select Sign Up| SignUpPage
-  Start -->|Select Sign In| SignInPage
-  SignUpPage -->|Submit Credentials| AuthAPI
-  SignInPage -->|Submit Credentials| AuthAPI
-  AuthAPI -->|Success| DashboardPage
-  AuthAPI -->|Error| SignUpPage
-  AuthAPI -->|Error| SignInPage
-  DashboardPage -->|Click Logout| Start
+  A[User opens\napplication] --> B{Is user\nauthenticated?}
+  B -- Yes --> C[Dashboard Page]
+  B -- No --> D{Choose\nSign In or\nSign Up}
+  D -- Sign In --> E[Sign In Page]
+  D -- Sign Up --> F[Sign Up Page]
+  E --> G[Submit credentials\nPOST api auth sign-in]
+  F --> H[Submit details\nPOST api auth sign-up]
+  G --> I{Auth\nsuccessful?}
+  H --> I
+  I -- Yes --> C
+  I -- No --> J[Show error\nmessage]
+  C --> K[Fetch metrics\nGET api metrics]
+  K --> L[Display metrics\non dashboard]
+  L --> C
