@@ -1,179 +1,175 @@
-# Backend Structure Document
-
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
+# Backend Structure Document for social-metrics-hub
 
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+Overall, the backend follows a modular, serverless-friendly design using Next.js API routes on a Node.js runtime. This means:
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+- The application logic lives alongside the frontend code, making it easy to iterate and deploy together.
+- Each API route acts like a small function that handles a specific task (for example, user login or fetching metrics).
+- We use common design patterns:
+  - **Model–View–Controller (MVC) style**: Models represent data structures, controllers handle business logic, and views (the frontend) consume the API.
+  - **Repository/Service layers**: Database queries and external API calls are encapsulated in service functions for reusability and easy unit testing.
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
+How this supports important goals:
 
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+- **Scalability**: Serverless API routes can grow with traffic without manual server provisioning. Databases and caches can be scaled independently.
+- **Maintainability**: Clear separation between authentication, data fetching, and utility services means teams can work on different parts without conflicts.
+- **Performance**: Cold starts are minimized by keeping functions lightweight. Caching (via Redis) and CDN (via Vercel) reduce response times.
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+We use a relational database (PostgreSQL) to store users, sessions, and metric records, complemented by an in-memory cache (Redis) for frequently accessed data:
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
+- **PostgreSQL (SQL)**
+  - Stores persistent data: user profiles, credentials, and historical metric snapshots.
+  - Hosted on a managed service (AWS RDS) for automatic backups and high availability.
+- **Redis (NoSQL key-value store)**
+  - Caches recent metric queries to reduce calls to external social media APIs and cut down database load.
+  - Hosted on AWS ElastiCache with clustering enabled.
 
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+Data is accessed via Prisma (an ORM) that generates type-safe database calls. Prisma’s migration tool keeps schema changes consistent across environments.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+### Human-Readable Overview
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
-
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
-
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
+1. **Users**
+   - Each user record holds login credentials, profile information, and registration timestamps.
+2. **Sessions**
+   - Tracks active login sessions or JWT blacklists for logout functionality.
+3. **Metrics**
+   - Stores snapshots of social media statistics by user, platform (e.g., Twitter, Facebook), metric type (followers, likes), value, and timestamp.
 
 ### SQL Schema (PostgreSQL)
+
 ```sql
--- Users table
-CREATE TABLE users (
-  id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- USERS TABLE
+drop table if exists users;
+create table users (
+  id serial primary key,
+  email varchar(255) not null unique,
+  password_hash varchar(255) not null,
+  display_name varchar(100),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
--- Sessions table
-CREATE TABLE sessions (
-  id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- SESSIONS TABLE
+drop table if exists sessions;
+create table sessions (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  token varchar(500) not null unique,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
-  id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- METRICS TABLE
+drop table if exists metrics;
+create table metrics (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  platform varchar(50) not null,
+  metric_type varchar(50) not null,
+  metric_value bigint not null,
+  snapshot_time timestamptz not null,
+  created_at timestamptz not null default now()
 );
+
+-- INDEXES FOR PERFORMANCE
+create index idx_metrics_user_time on metrics(user_id, snapshot_time desc);
 ```  
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+We follow a RESTful approach within Next.js API routes. Each endpoint lives under `/pages/api` or `/app/api`, and handles JSON requests and responses.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
+Key endpoints:
 
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+- **POST /api/auth/signup**
+  - Registers a new user.
+  - Validates input, hashes the password, and returns a success or error message.
+- **POST /api/auth/signin**
+  - Authenticates a user.
+  - Checks credentials, issues a JWT or session token, and returns user info.
+- **POST /api/auth/signout**
+  - Invalidates the user’s session token.
+- **GET /api/metrics/latest**
+  - Returns the most recent cached metrics for the authenticated user.
+  - If data is stale or absent, it fetches fresh metrics from external social media APIs, updates the cache, and responds.
+- **GET /api/metrics/history**
+  - Returns a time series of past metric snapshots for charting in the dashboard.
+
+Each route checks authentication via middleware and enforces authorization so users only see their own data.
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+- **Frontend & API**: Deployed on Vercel
+  - Global edge network and built-in CDN for static assets.
+  - Automated deployments from the Git repository on merges to `main`.
+- **Database**: AWS RDS (PostgreSQL)
+  - Multi-AZ deployment for high availability.
+  - Daily automated backups and point-in-time recovery.
+- **Cache**: AWS ElastiCache for Redis
+  - Clustered mode with replicas for failover.
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+Benefits:
+
+- **Reliability**: Managed services reduce operational overhead and provide built-in failover.
+- **Scalability**: Each component can scale independently—more Redis nodes, increased RDS instance size, or Next.js serverless instances.
+- **Cost-effectiveness**: Pay-as-you-go with the ability to scale down nonpeak resources.
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+- **Load Balancer**: Handled by Vercel’s edge network, distributing traffic to serverless functions.
+- **Caching**:
+  - **Redis** for quick lookup of recent metrics and session data.
+  - **HTTP-level CDN** on Vercel for static files (CSS, JS, images).
+- **Content Delivery Network (CDN)**: Vercel’s global network ensures low-latency delivery of frontend assets.
+- **Reverse Proxy & SSL**: Automatic HTTPS via Vercel’s certificates.
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+Together, these components ensure fast, reliable responses and a smooth experience for users worldwide.
 
 ## 7. Security Measures
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+- **Authentication**:
+  - Passwords hashed with bcrypt before storage.
+  - JSON Web Tokens (JWT) or secure session cookies with `HttpOnly` and `Secure` flags.
+- **Authorization**:
+  - Middleware verifies JWTs on protected routes, rejecting invalid or expired tokens.
+- **Data Encryption**:
+  - TLS (HTTPS) for all network traffic.
+  - At-rest encryption enabled on RDS and ElastiCache.
+- **Input Validation**:
+  - All incoming data is validated and sanitized to prevent SQL injection and XSS.
+- **CSRF Protection**:
+  - CSRF tokens or SameSite cookies to guard against cross-site request forgery.
+- **Environment Variables**:
+  - Secrets (DB credentials, API keys) stored in Vercel’s secure environment settings.
+- **Rate Limiting & Brute Force Protection**:
+  - API routes are rate-limited to prevent credential stuffing attacks.
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
-
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+- **Logging**:
+  - Structured logs via Winston (or similar) forwarded to an external log service (e.g., Logflare).
+- **Error Tracking**:
+  - Sentry captures uncaught exceptions and performance bottlenecks.
+- **Performance Monitoring**:
+  - Vercel Analytics for frontend performance.
+  - AWS CloudWatch for RDS and ElastiCache metrics.
+- **Health Checks & Alerts**:
+  - Automated pings to key endpoints (e.g., `/api/metrics/latest`) with alerts on failure.
+- **Maintenance**:
+  - Database migrations managed via Prisma migrate.
+  - Dependency updates on a regular schedule with CI tests.
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+The backend for **social-metrics-hub** brings together Next.js API routes, a PostgreSQL database, and Redis caching in a serverless-friendly environment on Vercel and AWS. This setup is:
+
+- **Modular and Maintainable**: Clear separation of concerns and services makes it easy to extend (add new metrics, integrations).
+- **Scalable and Performant**: Managed databases, auto-scaling functions, edge caching, and a global CDN keep response times low.
+- **Secure and Reliable**: Industry-standard authentication, encryption, and monitoring guard user data and ensure high uptime.
+
+By aligning each component—from schema design to hosting—around ease of use and reliability, this architecture supports both current development needs and future growth of the social metrics dashboard.

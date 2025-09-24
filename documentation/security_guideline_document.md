@@ -1,116 +1,140 @@
-# Security Guidelines for codeguide-starter
+# Security Guidelines for social-metrics-hub
 
-This document defines mandatory security principles and implementation best practices tailored to the **codeguide-starter** repository. It aligns with Security-by-Design, Least Privilege, Defense-in-Depth, and other core security tenets. All sections reference specific areas of the codebase (e.g., `/app/api/auth/route.ts`, CSS files, environment configuration) to ensure practical guidance.
-
----
-
-## 1. Security by Design
-
-• Embed security from day one: review threat models whenever adding new features (e.g., new API routes, data fetching).
-• Apply “secure defaults” in Next.js configuration (`next.config.js`), enabling strict mode and disabling debug flags in production builds.
-• Maintain a security checklist in your PR template to confirm that each change has been reviewed against this guideline.
+This document provides comprehensive security recommendations tailored to the **social-metrics-hub** Next.js application. It follows proven security principles—Security by Design, Least Privilege, Defense in Depth, and Secure Defaults—to help the team build a robust, maintainable, and trustworthy dashboard for social media metrics.
 
 ---
 
-## 2. Authentication & Access Control
+## 1. Authentication & Access Control
 
-### 2.1 Password Storage
-- Use **bcrypt** (or Argon2) with a per-user salt to hash passwords in `/app/api/auth/route.ts`.
-- Enforce a strong password policy on both client and server: minimum 12 characters, mixed case, numbers, and symbols.
+### 1.1 Robust Authentication
+- Use established libraries (e.g., NextAuth.js) or implement custom authentication with:
+  - Secure password hashing (bcrypt or Argon2) with unique salts.
+  - Strong password policy: minimum 12 characters, mixed case, digits, symbols.
+  - Unique email verification flow to confirm user identity.
 
-### 2.2 Session Management
-- Issue sessions via Secure, HttpOnly, SameSite=strict cookies. Do **not** expose tokens to JavaScript.
-- Implement absolute and idle timeouts. For example, invalidate sessions after 30 minutes of inactivity.
-- Protect against session fixation by regenerating session IDs after authentication.
+### 1.2 Secure Session & Token Management
+- Prefer HTTP-only, Secure, SameSite=strict cookies for session tokens.
+- If JWTs are used:
+  - Sign with a strong algorithm (HS256 or RS256), never use `none`.
+  - Validate `exp`, `iat`, `nbf`, and audience claims.
+  - Rotate signing keys periodically and manage via a secrets manager.
+- Implement idle (e.g., 15–30 min) and absolute session timeouts (e.g., 24 hours).
 
-### 2.3 Brute-Force & Rate Limiting
-- Apply rate limiting at the API layer (e.g., using `express-rate-limit` or Next.js middleware) on `/api/auth` to throttle repeated login attempts.
-- Introduce exponential backoff or temporary lockout after N failed attempts.
+### 1.3 Role-Based Access Control (RBAC)
+- Define minimal roles (e.g., `user`, `admin`) and explicitly list permissions.
+- Enforce server-side permission checks on every API route and page data fetch.
+- Validate the user’s role in middleware (e.g., Next.js `middleware.ts`) before allowing route access.
 
-### 2.4 Role-Based Access Control (Future)
-- Define user roles in your database model (e.g., `role = 'user' | 'admin'`).
-- Enforce server-side authorization checks in every protected route (e.g., in `dashboard/layout.tsx` loader functions).
-
----
-
-## 3. Input Handling & Processing
-
-### 3.1 Validate & Sanitize All Inputs
-- On **client** (`sign-up/page.tsx`, `sign-in/page.tsx`): perform basic format checks (email regex, password length).
-- On **server** (`/app/api/auth/route.ts`): re-validate inputs with a schema validator (e.g., `zod`, `Joi`).
-- Reject or sanitize any unexpected fields to prevent injection attacks.
-
-### 3.2 Prevent Injection
-- If you introduce a database later, always use parameterized queries or an ORM (e.g., Prisma) rather than string concatenation.
-- Avoid dynamic `eval()` or template rendering with unsanitized user input.
-
-### 3.3 Safe Redirects
-- When redirecting after login or logout, validate the target against an allow-list to prevent open redirects.
+### 1.4 Multi-Factor Authentication (MFA)
+- Provide optional/mandatory MFA (e.g., TOTP, SMS, or email-based OTP) for privileged roles or high-risk operations.
+- Store MFA secrets encrypted at rest and allow users to manage recovery codes.
 
 ---
 
-## 4. Data Protection & Privacy
+## 2. Input Handling & Processing
 
-### 4.1 Encryption & Secrets
-- Enforce HTTPS/TLS 1.2+ for all front-end ↔ back-end communications.
-- Never commit secrets—use environment variables and a secrets manager (e.g., AWS Secrets Manager, Vault).
+### 2.1 Server-Side Validation
+- Never trust client inputs. Implement both client- and server-side validation using a schema validation library (e.g., Zod or Joi).
+- Enforce type checks, length limits, and pattern constraints on user-supplied data (emails, names, numeric fields).
 
-### 4.2 Sensitive Data Handling
-- Do ​not​ log raw passwords, tokens, or PII in server logs. Mask or redact any user identifiers.
-- If storing PII in `data.json` or a future database, classify it and apply data retention policies.
+### 2.2 Prevent Injection Attacks
+- Use parameterized queries or an ORM (e.g., Prisma) to prevent SQL or NoSQL injection.
+- Sanitize user input before passing to shell commands, file systems, or external services.
+
+### 2.3 Protect Against XSS
+- Use Next.js built-in escaping for dynamic content in React components.
+- Whenever rendering user-generated content (e.g., comments or notes), sanitize HTML with a library like DOMPurify.
+- Implement a strict Content Security Policy (CSP) header:
+  ```
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  ```
+
+### 2.4 Secure File Uploads (If Applicable)
+- Validate file MIME types and extensions on the server.
+- Limit file size (e.g., ≤ 5 MB) and reject or quarantine suspicious files.
+- Store uploads outside the webroot or on a dedicated object storage with presigned URLs.
 
 ---
 
-## 5. API & Service Security
+## 3. Data Protection & Privacy
 
-### 5.1 HTTPS Enforcement
-- In production, redirect all HTTP traffic to HTTPS (e.g., via Vercel’s redirect rules or custom middleware).
+### 3.1 Encryption in Transit & At Rest
+- Enforce HTTPS (TLS 1.2+/1.3) for all web traffic.
+- Enable `Strict-Transport-Security` header with `max-age=31536000; includeSubDomains; preload`.
+- Encrypt database data at rest (use managed DB with encryption enabled).
 
-### 5.2 CORS
-- Configure `next.config.js` or API middleware to allow **only** your front-end origin (e.g., `https://your-domain.com`).
+### 3.2 Secrets Management
+- Store API keys, database credentials, and JWT signing keys in a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault).
+- Avoid hardcoding secrets in code or .env files committed to source control.
 
-### 5.3 API Versioning & Minimal Exposure
-- Version your API routes (e.g., `/api/v1/auth`) to handle future changes without breaking clients.
-- Return only necessary fields in JSON responses; avoid leaking internal server paths or stack traces.
+### 3.3 Data Minimization & Privacy
+- Only collect necessary user PII (e.g., email). Discard or anonymize unused data.
+- Comply with GDPR/CCPA: implement data deletion endpoints, user consent flows, and data export features.
 
 ---
 
-## 6. Web Application Security Hygiene
+## 4. API & Service Security
 
-### 6.1 CSRF Protection
-- Use anti-CSRF tokens for any state-changing API calls. Integrate Next.js CSRF middleware or implement synchronizer tokens stored in cookies.
+### 4.1 Secure API Routes
+- Use Next.js API routes under `app/api/` with strict method checks (`GET`, `POST`, etc.). Reject unsupported methods with `405 Method Not Allowed`.
+- Validate CORS policies to allow only trusted frontend origins.
 
-### 6.2 Security Headers
-- In `next.config.js` (or a custom server), add these headers:
-  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
-  - `X-Content-Type-Options: nosniff`
+### 4.2 Rate Limiting & Throttling
+- Implement IP-based or user-based rate limiting (e.g., via `express-rate-limit` or Vercel edge functions) to mitigate brute-force and DoS attacks.
+
+### 4.3 Input Validation & Output Encoding
+- Validate all incoming JSON payloads against predefined schemas.
+- Sanitize and encode all API outputs to prevent accidental injection in downstream clients.
+
+### 4.4 Versioning & Deprecation
+- Version API endpoints (e.g., `/api/v1/metrics`) to safely introduce breaking changes.
+- Deprecate old versions with clear timelines.
+
+---
+
+## 5. Web Application Security Hygiene
+
+### 5.1 CSRF Protection
+- Use anti-CSRF tokens for state-changing requests, leveraging built-in Next.js CSRF utilities or a library like `csurf`.
+
+### 5.2 Secure Cookies & Headers
+- Set cookies with `HttpOnly`, `Secure`, and `SameSite=Strict` attributes.
+- Add security headers:
   - `X-Frame-Options: DENY`
-  - `Referrer-Policy: no-referrer-when-downgrade`
-  - `Content-Security-Policy`: restrict script/style/src to self and trusted CDNs.
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
 
-### 6.3 Secure Cookies
-- Set `Secure`, `HttpOnly`, `SameSite=Strict` on all cookies. Avoid storing sensitive data in `localStorage`.
-
-### 6.4 Prevent XSS
-- Escape or encode all user-supplied data in React templates. Avoid `dangerouslySetInnerHTML` unless content is sanitized.
+### 5.3 Subresource Integrity (SRI)
+- Apply SRI hashes to third-party scripts and styles loaded via CDN to ensure integrity.
 
 ---
 
-## 7. Infrastructure & Configuration Management
+## 6. Infrastructure & Configuration Management
 
-- Harden your hosting environment (e.g., Vercel/Netlify) by disabling unnecessary endpoints (GraphQL/GraphiQL playgrounds in production).
-- Rotate secrets and API keys regularly via your secrets manager.
-- Maintain minimal privileges: e.g., database accounts should only have read/write on required tables.
-- Keep Node.js, Next.js, and all system packages up to date.
+### 6.1 Secure Defaults & Hardening
+- Disable default accounts and remove unnecessary services on servers.
+- Restrict server SSH access to whitelisted IPs and enforce key-based auth.
+
+### 6.2 TLS Configuration
+- Use strong cipher suites, disable SSLv3/TLS1.0/1.1, and automate certificate renewals (e.g., Let’s Encrypt).
+
+### 6.3 Logging & Monitoring
+- Centralize logs (application, access, error) in a secure logging service.
+- Scrub sensitive data (PII, tokens) from logs.
+- Configure alerts for suspicious activity (e.g., repeated failed logins).
+
+### 6.4 Disable Debug in Production
+- Ensure `NODE_ENV=production` and remove verbose error stacks from responses.
 
 ---
 
-## 8. Dependency Management
+## 7. Dependency Management
 
-- Commit and maintain `package-lock.json` to guarantee reproducible builds.
-- Integrate a vulnerability scanner (e.g., GitHub Dependabot, Snyk) to monitor and alert on CVEs in dependencies.
-- Trim unused packages; each added library increases the attack surface.
+- Maintain a lockfile (`package-lock.json` or `yarn.lock`) to guarantee deterministic builds.
+- Regularly scan dependencies with tools like Snyk or Dependabot.
+- Audit and upgrade vulnerable packages promptly.
+- Minimize third-party dependencies; vet each for security posture and maintenance status.
 
 ---
 
-Adherence to these guidelines will ensure that **codeguide-starter** remains secure, maintainable, and resilient as it evolves. Regularly review and update this document to reflect new threats and best practices.
+By adhering to these guidelines, the **social-metrics-hub** team can build a secure, scalable, and maintainable application that protects user data and maintains trust. Always review design decisions for security implications and consult a security expert when introducing new features or technologies.
