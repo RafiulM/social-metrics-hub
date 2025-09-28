@@ -121,3 +121,22 @@
     @apply bg-background text-foreground;
   }
 }
+
+@keyframes gradient-xy {
+  0%, 100% {
+    transform: translateX(0) translateY(0);
+  }
+  25% {
+    transform: translateX(-5%) translateY(-5%);
+  }
+  50% {
+    transform: translateX(5%) translateY(-10%);
+  }
+  75% {
+    transform: translateX(-10%) translateY(5%);
+  }
+}
+
+.animate-gradient-xy {
+  animation: gradient-xy 15s ease infinite;
+}
